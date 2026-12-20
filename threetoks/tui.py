@@ -20,6 +20,7 @@ unit-tested offline without an LLM or a network.
 """
 import textwrap
 import time
+from datetime import datetime
 from typing import TYPE_CHECKING
 
 from threetoks.banner import build_banner
@@ -212,6 +213,7 @@ def _cmd_help(state: ReplState, arg: str) -> str:
     """Styled list of the available slash commands."""
     rows = [
         ("/help", "show this command list"),
+        ("/passive", "wait for scheduled tasks; Tab returns to chat"),
         ("/agents", "list registered agents"),
         ("/deep N", "set research rounds to N"),
         ("/browser MODE [on-screen]", "fetch via http|plain"),
@@ -410,6 +412,19 @@ def _cmd_debug(state: ReplState, arg: str) -> str:
                state.enabled)
 
 
+def _cmd_passive(state: ReplState, arg: str) -> str:
+    """Switch the REPL to timed input.
+
+    Args: state (ReplState): live chat. arg (str): unused command tail.
+    Returns: str with the exit key or a terminal requirement.
+    """
+    from threetoks.keys import is_interactive
+    if not is_interactive():
+        return "Passive mode needs an interactive terminal."
+    state.passive = True
+    return dim("Passive mode · Tab returns to chat", state.enabled)
+
+
 def _cmd_quit(state: ReplState, arg: str) -> str:
     """Flip the running flag so the loop exits after this command."""
     state.running = False
@@ -419,6 +434,7 @@ def _cmd_quit(state: ReplState, arg: str) -> str:
 _COMMANDS = {"/help": _cmd_help, "/agents": _cmd_agents, "/deep": _cmd_deep,
              "/browser": _cmd_browser, "/model": _cmd_model,
              "/voice": _cmd_voice, "/debug": _cmd_debug,
+             "/passive": _cmd_passive,
              "/setup": _cmd_setup, "/config": _cmd_setup, "/quit": _cmd_quit}
 
 
@@ -487,7 +503,10 @@ def _route_and_run(state: ReplState, task: str,
     from threetoks.agents.router import route as route_fn
     tracer = state.policy.tracer
     with span(tracer, "pick an agent") as picked:
-        spec = (route or route_fn)(task, state.specs, state.policy)
+        specs = state.specs
+        if state.passive:
+            specs = [s for s in specs if s.name != "event"]
+        spec = (route or route_fn)(task, specs, state.policy)
         picked["result"] = spec.name
     _recall_context(state, task)
     with span(tracer, f"{spec.name} agent") as finished:
@@ -691,7 +710,7 @@ def _next_line(state: ReplState, read_input, prompt: str, sink):
 
 def _dispatch(state: ReplState, line: str, sink) -> None:
     """Handle one non-empty input line: slash command or research task."""
-    if line.startswith("/"):
+    if not state.passive and line.startswith("/"):
         sink(handle_command(state, line))
         return
     try:
@@ -738,6 +757,62 @@ def render_error(error: Exception, enabled: bool = True) -> str:
     return "\n".join(_spined(rows, enabled, color=AMBER))
 
 
+SCHEDULE_REFRESH_S = 5.0  # observe clock changes and other sessions
+
+
+def _wait_for_events(state: ReplState, sink) -> None:
+    """Wait for Tab or the next local deadline, without model calls.
+
+    Args: state (ReplState): live session. sink (callable): terminal writer.
+    Returns: None when the keyboard requests chat.
+    """
+    from threetoks.events import schedule
+    from threetoks.keys import Keyboard
+    with schedule() as queue, Keyboard() as keyboard:
+        while state.passive:
+            delay = queue.delay(datetime.now())
+            if keyboard.ready(min(delay, SCHEDULE_REFRESH_S)):
+                if keyboard.read() in ("tab", "", "\x04"):
+                    return
+            if delay <= SCHEDULE_REFRESH_S:
+                event = queue.claim(datetime.now())
+                if event is not None:
+                    sink(f"Scheduled task {event}")
+                    _submit(state, event.prompt, sink)
+
+
+def _passive(state: ReplState, sink) -> None:
+    """Keep unattended tasks from asking for interactive approvals.
+
+    Args: state (ReplState): live session. sink (callable): terminal writer.
+    Returns: None after restoring the chat callbacks.
+    """
+    services = state.services
+    edit, command = services.confirm_edit, services.confirm_command
+    services.confirm_edit = services.confirm_command = None
+    try:
+        _wait_for_events(state, sink)
+    except KeyboardInterrupt:
+        pass
+    except Exception as error:
+        sink(render_error(error, state.enabled))
+    finally:
+        services.confirm_edit, services.confirm_command = edit, command
+        state.passive = False
+
+
+def _submit(state: ReplState, line: str, sink) -> None:
+    """Apply live configuration before dispatching either input source.
+
+    Args: state (ReplState): session. line (str): prompt. sink (callable): output.
+    Returns: None.
+    """
+    applied = sync_config(state)
+    if applied:
+        sink(applied)
+    _dispatch(state, line, sink)
+
+
 def repl(state: ReplState, read_input=input, sink=print) -> None:
     """Run the interactive loop: read a line, dispatch it, repeat.
 
@@ -759,15 +834,15 @@ def repl(state: ReplState, read_input=input, sink=print) -> None:
                                                           sink)
     prompt = prompt_text(state.enabled)
     while state.running:
+        if state.passive:
+            _passive(state, sink)
+            continue
         line = _next_line(state, read_input, prompt, sink)
         if line is None:
             sink("\n" + gradient(SIGN_OFF, state.enabled))
             return
         if line.strip():
-            applied = sync_config(state)  # a save from anywhere applies now
-            if applied:
-                sink(applied)
-            _dispatch(state, line.strip(), sink)
+            _submit(state, line.strip(), sink)
 
 
 def main(model: str | None = None) -> None:

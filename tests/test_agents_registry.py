@@ -11,7 +11,7 @@ class RegistryTest(unittest.TestCase):
         self.specs = default_agents(Services())
 
     def test_returns_all_builtin_specs(self):
-        self.assertEqual(len(self.specs), 4)
+        self.assertEqual(len(self.specs), 5)
 
     def test_all_are_agent_specs(self):
         self.assertTrue(all(isinstance(s, AgentSpec) for s in self.specs))
@@ -21,7 +21,7 @@ class RegistryTest(unittest.TestCase):
 
     def test_names_are_the_expected_set_in_order(self):
         self.assertEqual([s.name for s in self.specs],
-                         ["casual", "web", "files", "code"])
+                         ["casual", "web", "files", "code", "event"])
 
     def test_names_are_unique(self):
         names = [s.name for s in self.specs]
@@ -68,7 +68,7 @@ class WithPlannerTest(unittest.TestCase):
         planned = with_planner(specs)
         self.assertEqual(planned[:-1], specs)
         self.assertEqual(planned[-1].name, PLANNER_NAME)
-        self.assertEqual(planned[-1].run.specs, specs)
+        self.assertEqual(planned[-1].run.specs, [s for s in specs if s.name != "event"])
 
     def test_a_single_agent_gets_no_planner(self):
         specs = default_agents(Services())[:1]
