@@ -331,7 +331,7 @@ While a request runs, the chat shows each model decision as one row of a tree:
 
 1. Ask in chat: **“Every day at 8am, wake me with a message, turn on the light and tell me the weather in Paris.”** For a one-time task, try “On January 8, 2031 at 9am, tell me hello.”
 2. Check the returned ID, next local time, recurrence and prompt. Ask “List scheduled events” or “Cancel event #1” to manage them. To change one, cancel it and schedule its replacement.
-3. Type `/passive` and leave ThreeToks running on an awake computer. Press **Tab** while waiting to return to chat. Tab still completes commands in chat.
+3. Type `/passive` and leave ThreeToks running on an awake computer. On the next interactive launch, ThreeToks starts in passive mode if this directory has pending tasks. Otherwise it starts normally. Press **any key** while waiting to return to keyboard input. Spoken answers stay enabled if configured.
 
 The model interprets the request, including quoted messages and clock times. Check its proposed time and wording before entering passive mode. If the model's schedule and its separate recurrence choice disagree, nothing is saved.
 
@@ -345,7 +345,7 @@ Schedules use the computer's local clock and persist per working directory in th
 |---|---|
 | `/help` | Show help |
 | `/agents` | List the agents that are ready |
-| `/passive` | Wait for scheduled prompts. Press Tab to return to chat. |
+| `/passive` | Wait for scheduled prompts. Press any key to return to chat. |
 | `/deep N` | Set the number of research rounds |
 | `/browser http\|plain [on-screen\|headless]` | Choose how pages are fetched |
 | `/model NAME` | Change the model |

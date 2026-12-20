@@ -213,7 +213,7 @@ def _cmd_help(state: ReplState, arg: str) -> str:
     """Styled list of the available slash commands."""
     rows = [
         ("/help", "show this command list"),
-        ("/passive", "wait for scheduled tasks; Tab returns to chat"),
+        ("/passive", "wait for scheduled tasks; any key returns to chat"),
         ("/agents", "list registered agents"),
         ("/deep N", "set research rounds to N"),
         ("/browser MODE [on-screen]", "fetch via http|plain"),
@@ -423,8 +423,10 @@ def _cmd_passive(state: ReplState, arg: str) -> str:
     from threetoks.keys import is_interactive
     if not is_interactive():
         return "Passive mode needs an interactive terminal."
+    if state.voice is not None and state.voice.hears:
+        state.voice.pause_input()
     state.passive = True
-    return dim("Passive mode · Tab returns to chat", state.enabled)
+    return dim("Passive mode · Press any key to return to chat", state.enabled)
 
 
 def _cmd_quit(state: ReplState, arg: str) -> str:
@@ -765,7 +767,7 @@ SCHEDULE_REFRESH_S = 5.0  # observe clock changes and other sessions
 
 
 def _wait_for_events(state: ReplState, sink) -> None:
-    """Wait for Tab or the next local deadline, without model calls.
+    """Wait for a key or the next local deadline, without model calls.
 
     Args: state (ReplState): live session. sink (callable): terminal writer.
     Returns: None when the keyboard requests chat.
@@ -776,8 +778,8 @@ def _wait_for_events(state: ReplState, sink) -> None:
         while state.passive:
             delay = queue.delay(datetime.now())
             if keyboard.ready(min(delay, SCHEDULE_REFRESH_S)):
-                if keyboard.read() in ("tab", "", "\x04"):
-                    return
+                keyboard.read()
+                return
             if delay <= SCHEDULE_REFRESH_S:
                 event = queue.claim(datetime.now())
                 if event is not None:
@@ -849,6 +851,22 @@ def repl(state: ReplState, read_input=input, sink=print) -> None:
             _submit(state, line.strip(), sink)
 
 
+def _startup_mode(state: ReplState) -> None:
+    """Start an interactive session in passive mode if this folder has work.
+
+    Args: state (ReplState): session after voice setup.
+    Returns: None. A schedule error leaves the chat available.
+    """
+    from sqlite3 import Error
+    from threetoks.events import has_pending
+    from threetoks.keys import is_interactive
+    try:
+        if is_interactive() and has_pending():
+            print(_cmd_passive(state, ""))
+    except (OSError, Error) as error:
+        print(render_error(error, state.enabled))
+
+
 def main(model: str | None = None) -> None:
     """Onboard on a configless first run, print the banner, run the REPL."""
     from threetoks.config import find_config_path
@@ -865,6 +883,7 @@ def main(model: str | None = None) -> None:
     if state.config.voice.enabled:
         print(handle_command(state, "/voice on"))
     try:
+        _startup_mode(state)
         repl(state, read_input=terminal_reader(_COMMANDS))
     finally:
         stop_voice(state)

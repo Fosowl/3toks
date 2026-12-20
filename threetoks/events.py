@@ -60,12 +60,26 @@ def parse_event(line: str, now: datetime) -> Event:
     return Event(due, repeat, prompt)
 
 
+def has_pending() -> bool:
+    """Check for startup work in this directory without creating a database."""
+    if not _database_path().is_file():
+        return False
+    with schedule() as queue:
+        return queue.db.execute('SELECT 1 FROM events WHERE folder=? LIMIT 1',
+                                (queue.folder,)).fetchone() is not None
+
+
+def _database_path() -> Path:
+    """Return the shared location for startup checks and schedule changes."""
+    return Path(user_config_dir()) / 'events.sqlite3'
+
+
 @contextmanager
 def schedule():
     """Open the user database on demand. Yield a queue for this directory."""
-    folder = Path(user_config_dir())
-    folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with closing(sqlite3.connect(folder / 'events.sqlite3')) as db:
+    path = _database_path()
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with closing(sqlite3.connect(path)) as db:
         db.execute('''CREATE TABLE IF NOT EXISTS events (
             number INTEGER PRIMARY KEY AUTOINCREMENT, folder TEXT NOT NULL,
             due TEXT NOT NULL, repeat TEXT NOT NULL, prompt TEXT NOT NULL)''')
