@@ -2,9 +2,9 @@
 
 The router shows the model a menu of agent descriptions and the user
 request; the chosen AgentSpec handles the task. Invalid choice falls
-back to the first spec (by convention the casual agent). Routing is
-deliberately a MODEL decision — no keyword shortcuts; when it misfires
-the fix is a stronger instruction or few-shot below, never a heuristic.
+back to the first spec (by convention the casual agent). Only literal
+quoted message commands have a fixed destination. All other routing
+decisions belong to the model.
 
 Small models have a position bias on borderline requests: one option
 order gives web, another gives code. So the router asks with two option
@@ -14,6 +14,7 @@ to ROUTER_MAX_VOTES times and takes the majority.
 from collections import Counter
 
 from threetoks.agents.base import AgentSpec
+from threetoks.messages import parse_message
 from threetoks.nodes import MenuNode
 from threetoks.policy import Policy
 from threetoks.render import Episode
@@ -198,6 +199,12 @@ def route(task: str, specs: list[AgentSpec], policy: Policy) -> AgentSpec:
     if len(specs) == 1:
         return specs[0]
     event = next((spec for spec in specs if spec.name == "event"), None)
+    message = parse_message(task)
+    if message is not None:
+        destination = "event" if message.timing else "casual"
+        match = next((spec for spec in specs if spec.name == destination), None)
+        if match is not None:
+            return match
     if event is not None:
         timing = MenuNode("When should the task run?", ["execute now", SCHEDULE],
                           escape=False)

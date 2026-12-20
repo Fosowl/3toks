@@ -333,6 +333,8 @@ While a request runs, the chat shows each model decision as one row of a tree:
 2. Check the returned ID, next local time, recurrence and prompt. Ask “List scheduled events” or “Cancel event #1” to manage them. To change one, cancel it and schedule its replacement.
 3. Type `/passive` and leave ThreeToks running on an awake computer. Press **Tab** while waiting to return to chat. Tab still completes commands in chat.
 
+For an exact message, use double quotes: `at 5:55 pm today say "good afternoon"` or `every day at 08:00 say "Good morning!"`. These commands use the clock and quoted text directly, without a model call. A time that has passed **today** is rejected. Without a day, the next occurrence runs once. `say "good afternoon"` prints the literal message immediately.
+
 Tasks run **only in passive mode**, one at a time. The wait makes no model calls. Each due prompt goes through the normal router, memory and answer display, including speech if enabled. A task cannot schedule another task, issue a chat command or approve a code edit or shell command. Other agent capabilities still apply: only schedule work you trust. The morning example needs the relay for the light and web search for weather.
 
 Schedules use the computer's local clock and persist per working directory in the user config folder (`events.sqlite3`). Supported schedules: once, daily and weekly. On returning to passive mode, overdue tasks run once each, not once per missed interval. The queue advances before dispatch, so a failed or interrupted run is not retried.

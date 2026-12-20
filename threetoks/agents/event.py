@@ -3,6 +3,7 @@ from datetime import datetime
 
 from threetoks.agents.base import AgentSpec
 from threetoks.events import Queue, parse_event, schedule
+from threetoks.messages import parse_message
 from threetoks.nodes import Decision, MenuNode, ShortTextNode
 from threetoks.render import Episode
 
@@ -67,6 +68,15 @@ def _manage(queue: Queue, task: str, policy) -> str:
     if not decision.valid:
         return 'Nothing scheduled. Give a future local time and task (once, daily or weekly).'
     event = parse_event(decision.value, now)
+    return _register(queue, event)
+
+
+def _register(queue: Queue, event) -> str:
+    """Save one validated task for the passive loop.
+
+    Args: queue (Queue): open store. event (Event): parsed schedule.
+    Returns: str with the ID, local time and prompt.
+    """
     return f'Scheduled {queue.add(event)}\nUse /passive to run scheduled tasks.'
 
 
@@ -90,6 +100,10 @@ def run(task: str, services, policy) -> dict:
     Returns: dict for the standard result panel.
     """
     with schedule() as queue:
+        message = parse_message(task)
+        if message and message.timing:
+            event = message.schedule(datetime.now())
+            return {'agent': 'event', 'answer': _register(queue, event)}
         return {'agent': 'event', 'answer': _manage(queue, task, policy)}
 
 

@@ -16,6 +16,7 @@ import re
 from pathlib import Path
 
 from threetoks.agents.base import AgentSpec
+from threetoks.messages import parse_message
 from threetoks.nodes import ESCAPE, MenuNode, ShortTextNode
 from threetoks.render import Episode
 
@@ -130,6 +131,9 @@ def _free_reply(task: str, policy) -> str:
 
 def run(task: str, services, policy) -> dict:
     """Answer small talk: exact shortcut, then menu, then free reply."""
+    message = parse_message(task)
+    if message and not message.timing:
+        return {"answer": message.text, "agent": AGENT_NAME}
     replies = _load_replies()
     normalized = _normalize(task)
     exact = _exact_reply(normalized, replies)
