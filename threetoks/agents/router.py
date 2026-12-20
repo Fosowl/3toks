@@ -21,6 +21,45 @@ from threetoks.render import Episode
 ROUTER_AGREE_VOTES = 2    # this many first answers agreeing ends the vote
 ROUTER_MAX_VOTES = 5      # most model calls one routing decision may take
 
+TIMING_PREFIX = """Choose when to perform the requested actions. A request to do something every day, at a specified date or later is always a scheduled task.
+Example:
+TASK: Every morning at 6am turn on my light and give me the news
+ACTIONS:
+1 = execute now
+2 = schedule or manage events
+ANSWER: 2
+Example:
+TASK: find a fact then write a script to print it
+ACTIONS:
+1 = execute now
+2 = schedule or manage events
+ANSWER: 1
+Example:
+TASK: cancel event #3
+ACTIONS:
+1 = execute now
+2 = schedule or manage events
+ANSWER: 2
+Example:
+TASK: On March 1 at 9am remind me to call Sam
+ACTIONS:
+1 = execute now
+2 = schedule or manage events
+ANSWER: 2
+Example:
+TASK: tell me tomorrow's forecast
+ACTIONS:
+1 = execute now
+2 = schedule or manage events
+ANSWER: 1
+Example:
+TASK: at 2:30 pm today display a message
+ACTIONS:
+1 = execute now
+2 = schedule or manage events
+ANSWER: 2"""
+SCHEDULE = "schedule or manage events"
+
 ROUTER_PREFIX = """You dispatch each request to the agent that fits it best.
 Rules:
 - Any request to search, research, look up, find out, or investigate
@@ -164,6 +203,16 @@ def route(task: str, specs: list[AgentSpec], policy: Policy) -> AgentSpec:
     """
     if len(specs) == 1:
         return specs[0]
+    event = next((spec for spec in specs if spec.name == "event"), None)
+    if event is not None:
+        timing = MenuNode("When should the task run?", ["execute now", SCHEDULE],
+                          escape=False)
+        choice = policy.decide(Episode(TIMING_PREFIX, task), timing)
+        if not choice.valid:
+            raise ValueError("Could not decide whether to schedule or run now.")
+        if choice.value == SCHEDULE:
+            return event
+        specs = [spec for spec in specs if spec is not event]
     by_option = {f"{s.name} — {s.description}": s for s in specs}
     episode = Episode(ROUTER_PREFIX, task)
     node = MenuNode("Which agent should handle this request?",

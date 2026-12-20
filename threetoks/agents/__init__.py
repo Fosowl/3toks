@@ -5,7 +5,7 @@ matters: the FIRST spec is the router's fallback for an invalid choice
 (see threetoks/agents/router.py), so the casual agent leads. The
 planner comes last: ``with_planner`` builds it over the final list.
 """
-from threetoks.agents import casual, code, files, planner, web
+from threetoks.agents import casual, code, event, files, planner, web
 from threetoks.agents.base import AgentSpec
 from threetoks.services import Services
 
@@ -21,7 +21,7 @@ MIN_PLANNED_AGENTS = 2  # one agent alone needs no plan
 
 def default_agents(services: Services) -> list[AgentSpec]:
     """The built-in agents, casual first (router fallback)."""
-    return [casual.SPEC, web.SPEC, files.SPEC, code.SPEC]
+    return [casual.SPEC, web.SPEC, files.SPEC, code.SPEC, event.SPEC]
 
 
 def with_planner(specs: list[AgentSpec]) -> list[AgentSpec]:
@@ -39,9 +39,11 @@ def with_planner(specs: list[AgentSpec]) -> list[AgentSpec]:
         list[AgentSpec]: a new list; the planner is last when there are
         at least MIN_PLANNED_AGENTS agents.
     """
-    if len(specs) < MIN_PLANNED_AGENTS:
+    # Only direct requests may change schedules.
+    steps = [spec for spec in specs if spec.name != event.SPEC.name]
+    if len(steps) < MIN_PLANNED_AGENTS:
         return list(specs)
-    return list(specs) + [planner.make_spec(specs)]
+    return list(specs) + [planner.make_spec(steps)]
 
 
 def optional_agents(services: Services, model: str) -> list[AgentSpec]:
@@ -70,7 +72,7 @@ def _sees(model: str) -> bool:
 if __name__ == "__main__":
     specs = default_agents(Services())
     names = [spec.name for spec in specs]
-    assert names == ["casual", "web", "files", "code"], names
+    assert names == ["casual", "web", "files", "code", "event"], names
     assert len(set(names)) == len(names), "names must be unique"
     assert optional_agents(Services(), "qwen3.5:2b") == []
     wired = Services(relay=object(), capture_frame=lambda: "b64")

@@ -43,6 +43,7 @@ class ReplState:
     debug_full: bool = False  # /debug full: dump whole prompts per call
     config: ThreetoksConfig = field(default_factory=ThreetoksConfig)
     config_stamp: tuple | None = None  # see config.config_stamp
+    passive: bool = False  # wait for scheduled prompts instead of input
 
 
 def unknown_family_notice(model: str) -> str | None:

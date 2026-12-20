@@ -274,6 +274,7 @@ A request with **several steps** goes to the `planner`. Example: "find the popul
 |---|---|---|
 | `casual` | Small talk and quick replies | It ranks ready-made replies by shared keywords. An exact match needs **no** model call. If nothing fits, it writes a short free reply. |
 | `web` | Answers questions with an internet search | It runs the [deep research](#deep-research) loop: search, read pages, follow links, take notes. |
+| `event` | [Schedule, list or cancel tasks](#scheduled-tasks) | A timing menu separates scheduling from immediate work. The model writes the time, recurrence and prompt in one bounded line. |
 | `files` | Answers questions about your files and folders | It stays inside `services.files_root`. It can run one short shell command, but only after a fixed block-list and a fresh safety judge both allow it. |
 | `code` | "Where is X?", "Fix the bug in Y", "Work out Z from data.csv", "Write a script that…", "Install numpy" | Five modes. See the list below. |
 | `light` | "Turn on the light" | Needs a Raspberry Pi and the `relay` add-on. Clear phrases are matched by simple rules, with no model call. Other phrases cost one menu decision. |
@@ -326,12 +327,25 @@ While a request runs, the chat shows each model decision as one row of a tree:
 - A `choose` row is an action that the model picked from a menu. The rows under it are the decisions that this action caused, for example the sentences the model picked from an opened page.
 - The bar at the start of a row is the token cost of the decision (`▁` = 1 token, `█` = 8 or more). Its color is the speed: green is fast, amber is steady, pink is slow.
 
+### Scheduled tasks
+
+1. Ask in chat: **“Every day at 8am, wake me with a message, turn on the light and tell me the weather in Paris.”** For a one-time task, try “On January 8, 2031 at 9am, tell me hello.”
+2. Check the returned ID, next local time, recurrence and prompt. Ask “List scheduled events” or “Cancel event #1” to manage them. To change one, cancel it and schedule its replacement.
+3. Type `/passive` and leave ThreeToks running on an awake computer. Press **Tab** while waiting to return to chat. Tab still completes commands in chat.
+
+The model interprets the request, including quoted messages and clock times. Check its proposed time and wording before entering passive mode. If the model's schedule and its separate recurrence choice disagree, nothing is saved.
+
+Tasks run **only in passive mode**, one at a time. The wait makes no model calls. Each due prompt goes through the normal router, memory and answer display, including speech if enabled. A task cannot schedule another task, issue a chat command or approve a code edit or shell command. Other agent capabilities still apply: only schedule work you trust. The morning example needs the relay for the light and web search for weather.
+
+Schedules use the computer's local clock and persist per working directory in the user config folder (`events.sqlite3`). Supported schedules: once, daily and weekly. On returning to passive mode, overdue tasks run once each, not once per missed interval. The queue advances before dispatch, so a failed or interrupted run is not retried.
+
 ### Chat commands
 
 | Command | What it does |
 |---|---|
 | `/help` | Show help |
 | `/agents` | List the agents that are ready |
+| `/passive` | Wait for scheduled prompts. Press Tab to return to chat. |
 | `/deep N` | Set the number of research rounds |
 | `/browser http\|plain [on-screen\|headless]` | Choose how pages are fetched |
 | `/model NAME` | Change the model |

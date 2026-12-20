@@ -107,10 +107,26 @@ class Keyboard:
         data = first + (os.read(self._fd, extra) if extra else b"")
         return data.decode("utf-8", errors="replace")
 
-    def _ready(self) -> bool:
-        """True when more input is waiting right after an ESC."""
+    def ready(self, timeout: float) -> bool:
+        """Wait for input without blocking a scheduled task.
+
+        Args: timeout (float): maximum seconds from the terminal loop.
+        Returns: bool indicating whether read can consume a key.
+        """
+        if self._pending:
+            return True
+        if IS_WINDOWS:
+            import msvcrt
+            import time
+            deadline = time.monotonic() + timeout
+            while not msvcrt.kbhit():
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    return False
+                time.sleep(min(ESCAPE_WAIT_S, remaining))
+            return True
         import select
-        return bool(select.select([self._fd], [], [], ESCAPE_WAIT_S)[0])
+        return bool(select.select([self._fd], [], [], timeout)[0])
 
     def _read_escape_tail(self) -> str:
         """Collect the characters of an escape sequence after ESC.
@@ -119,7 +135,7 @@ class Keyboard:
         next :meth:`read`, so two quick Esc presses stay two keys.
         """
         tail = ""
-        while self._ready() and len(tail) < MAX_SEQUENCE:
+        while self.ready(ESCAPE_WAIT_S) and len(tail) < MAX_SEQUENCE:
             char = self._read_char()
             if char == ESC:
                 self._pending = char
