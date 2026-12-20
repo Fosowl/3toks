@@ -488,7 +488,9 @@ The settings live in the `[voice]`, `[camera]`, and `[relay]` sections of `confi
 <details>
 <summary><b>Voice input</b> — add-on <code>stt</code> (vosk, sounddevice)</summary>
 
-Type `/voice on` to listen on the microphone. Each sentence passes three gates before an agent sees it:
+Type `/voice on` to listen on the microphone. Press Ctrl-C while listening to switch to keyboard input. Spoken answers stay on for typed and scheduled tasks. Use `/voice on` to resume listening or `/voice off` to disable both input and output.
+
+Each sentence passes three gates before an agent sees it:
 
 1. A **junk list** removes the nonsense that Vosk invents from silence.
 2. An **echo filter** compares the text with the last spoken answers. So the assistant never talks to itself.

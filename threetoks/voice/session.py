@@ -33,6 +33,7 @@ class VoiceSession:
 
     def __init__(self, listener=None, speaker=None, debug: bool = False):
         self.listener = listener
+        self._paused_listener = None
         self.speaker = speaker
         self.debug = debug
         self._spoken: deque = deque(maxlen=SPOKEN_HISTORY)
@@ -46,6 +47,28 @@ class VoiceSession:
     def hears(self) -> bool:
         """Whether voice input is available."""
         return self.listener is not None
+
+    def pause_input(self) -> None:
+        """Release the microphone for keyboard input without stopping speech."""
+        if self.listener is None:
+            return
+        self.listener.stop()
+        if self.speaker is not None:
+            self.speaker.on_start = self.speaker.on_stop = None
+        self._paused_listener, self.listener = self.listener, None
+
+    def resume_input(self) -> bool:
+        """Restart paused input for /voice on. Return False if not paused."""
+        listener = self._paused_listener
+        if listener is None:
+            return False
+        listener.unmute()  # discard audio from before Ctrl-C
+        listener.start()
+        self.listener, self._paused_listener = listener, None
+        if self.speaker is not None:
+            self.speaker.on_start = listener.mute
+            self.speaker.on_stop = listener.unmute
+        return True
 
     def listen(self, policy, debug_sink=None) -> tuple | None:
         """One gated transcript as ``(HEARD | IGNORED, text)``, or None.
