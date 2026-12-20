@@ -344,9 +344,11 @@ def _voice_on(state: ReplState) -> str:
     The REPL applies a saved config before it runs each line, so
     ``state.config.voice`` already holds the last saved section here.
     """
-    if state.voice is not None:
-        return dim("voice is already on", state.enabled)
     try:
+        if state.voice is not None:
+            if state.voice.resume_input():
+                return dim("microphone on — Ctrl-C returns to the keyboard", state.enabled)
+            return dim("voice is already on", state.enabled)
         notes = start_voice(state, state.config.voice)
     except Exception as error:  # noqa: BLE001 - optional extras, any failure
         return fg(AMBER, f"voice unavailable: {error}", state.enabled)
@@ -669,10 +671,8 @@ def _listen_line(state: ReplState, read_input, prompt: str, sink):
     Gated-out transcripts show as a dim ignored line; an accepted one is
     echoed like typed input. In debug mode every raw transcript, gate
     drop, and pertinence verdict is traced too. Ctrl-C while listening
-    turns voice mode off and falls back to one keyboard read instead of
-    quitting; any other failure (backend down mid-gate, audio device
-    gone) renders as an error panel and does the same — the session must
-    always survive.
+    stops the microphone but keeps spoken answers. Other failures
+    close the voice session and show an error before keyboard input.
     """
     from threetoks.voice.session import HEARD
     sink(dim(f"  {ZAP} listening {CHEVRON} speak now (Ctrl-C for keyboard)",
@@ -682,8 +682,12 @@ def _listen_line(state: ReplState, read_input, prompt: str, sink):
         try:
             gated = state.voice.listen(state.policy, debug_sink)
         except KeyboardInterrupt:
-            stop_voice(state)
-            sink(dim("voice off — keyboard input", state.enabled))
+            if state.voice.speaker is not None:
+                state.voice.pause_input()
+                sink(dim("keyboard input — spoken answers on", state.enabled))
+            else:
+                stop_voice(state)
+                sink(dim("voice off — keyboard input", state.enabled))
             return _read_line(read_input, prompt)
         except Exception as error:  # noqa: BLE001 - never unwind the REPL
             sink(render_error(error, state.enabled))

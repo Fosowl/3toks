@@ -290,6 +290,30 @@ class VoiceInputLoopTest(unittest.TestCase):
         self.assertEqual(line, "typed")
         self.assertIsNone(state.voice)
 
+    def test_ctrl_c_keeps_speech_for_keyboard_and_passive_tasks(self):
+        """Switch inputs without losing the speaker or reopening the microphone."""
+        from threetoks.agents.base import AgentSpec
+        listener, speaker = FakeListener(), FakeSpeaker()
+        listener.listen = mock.Mock(side_effect=KeyboardInterrupt)
+        state = make_state(voice=VoiceSession(listener, speaker))
+        spec = AgentSpec("echo", "echo", lambda task, *_: {"answer": task})
+        shown = []
+        for line in ("first", "second"):
+            typed = _next_line(state, lambda _: line, "> ", shown.append)
+            self.assertFalse(listener.started)
+            _run_task(state, typed, lambda *_: spec, shown.append)
+        listener.listen.assert_called_once()
+        state.passive = True
+        _run_task(state, "scheduled", lambda *_: spec, shown.append)
+        self.assertEqual(speaker.spoken, ["first", "second", "scheduled"])
+        state.passive = False
+        _cmd_voice(state, "on")
+        self.assertTrue(listener.started)
+        self.assertTrue(state.voice.hears)
+        self.assertEqual(speaker.on_start, listener.mute)
+        _cmd_voice(state, "off")
+        self.assertIsNone(state.voice)
+
     def test_backend_error_while_listening_never_unwinds_the_repl(self):
         class DyingListener(FakeListener):
             def listen(self, timeout_s=None):
