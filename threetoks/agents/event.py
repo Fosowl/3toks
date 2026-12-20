@@ -3,25 +3,18 @@ from datetime import datetime
 
 from threetoks.agents.base import AgentSpec
 from threetoks.events import Queue, parse_event, schedule
-from threetoks.messages import parse_message
 from threetoks.nodes import Decision, MenuNode, ShortTextNode
 from threetoks.render import Episode
 
 DESCRIPTION = 'schedule future tasks and reminders, list or cancel scheduled events'
 ACTIONS = ['schedule a new task', 'list scheduled events', 'cancel a scheduled event']
 PREFIX = 'Manage scheduled prompts. Do not execute the task.'
-FORMAT = '''Write ONE line: recurrence|local time|mode|prompt to run now
-Use 24-hour time. Keep every requested action, message and location in the prompt.
-Remove scheduling instructions. Do not carry out the request or invent details.
-For a missing time or unsupported recurrence write INVALID.
-Mode is plan for multiple actions or single for one action.
-Examples:
-Every day at 7pm check the weather in Rome -> daily|19:00|single|Check the weather in Rome
-On May 2 2031 at noon say hello -> once|2031-05-02T12:00|single|Say hello
-Every week starting May 2 2031 at noon say hello -> weekly|2031-05-02T12:00|single|Say hello
-For once or weekly include the full date of the next occurrence.
-For daily use ONLY HH:MM. Write the task as a command for immediate execution. Strip all time and recurrence instructions.
-Every morning at 6am greet me, turn on the lamp and check the news -> daily|06:00|plan|Give me a morning greeting, turn on the lamp and check the news.'''
+FORMAT = '''Write ONE line: recurrence|time|mode|prompt. No other text.
+Default to once. Use daily or weekly ONLY for explicit repetition. Convert to a 24-hour clock. Use local date for today. Omit date for daily. Mode is single or plan for multiple actions. Preserve quotes. Remove scheduling and event creation instructions. Do not invent missing fields.
+Every morning at 6am greet me and check news -> daily|06:00|plan|Greet me and check news
+Every Friday starting March 1 2030 at noon say hello -> weekly|2030-03-01T12:00|single|Say hello
+Schedule an event for 3:25 pm on March 2 2030 to display "lunch break" -> once|2030-03-02T15:25|single|Display "lunch break"'''
+REPEAT_PREFIX = 'Choose once unless repetition is explicitly requested.'
 
 
 class ScheduleNode(ShortTextNode):
@@ -68,15 +61,11 @@ def _manage(queue: Queue, task: str, policy) -> str:
     if not decision.valid:
         return 'Nothing scheduled. Give a future local time and task (once, daily or weekly).'
     event = parse_event(decision.value, now)
-    return _register(queue, event)
-
-
-def _register(queue: Queue, event) -> str:
-    """Save one validated task for the passive loop.
-
-    Args: queue (Queue): open store. event (Event): parsed schedule.
-    Returns: str with the ID, local time and prompt.
-    """
+    repeat = MenuNode('How often should this happen?', ['once', 'daily', 'weekly'],
+                      escape=False)
+    check = policy.decide(Episode(REPEAT_PREFIX, task), repeat)
+    if not check.valid or check.value != event.repeat:
+        return 'Nothing scheduled. Could not confirm the recurrence. Please specify it.'
     return f'Scheduled {queue.add(event)}\nUse /passive to run scheduled tasks.'
 
 
@@ -100,10 +89,6 @@ def run(task: str, services, policy) -> dict:
     Returns: dict for the standard result panel.
     """
     with schedule() as queue:
-        message = parse_message(task)
-        if message and message.timing:
-            event = message.schedule(datetime.now())
-            return {'agent': 'event', 'answer': _register(queue, event)}
         return {'agent': 'event', 'answer': _manage(queue, task, policy)}
 
 

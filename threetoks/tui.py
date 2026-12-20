@@ -528,11 +528,7 @@ def _recall_context(state: ReplState, task: str) -> None:
         task (str): the user request, from the input line.
     """
     from threetoks.memory import select_memories
-    from threetoks.messages import parse_message
     if state.memory is None:
-        return
-    if parse_message(task) is not None:
-        state.services.recalled = []
         return
     with span(state.policy.tracer, "recall past answers") as found:
         recalled = select_memories(task, state.memory, state.policy)
