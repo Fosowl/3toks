@@ -89,13 +89,13 @@ def tab_bar(screen: Screen, width: int, enabled: bool) -> str:
 
     Args: screen (Screen); width (int); enabled (bool). Returns: str.
     """
-    full = "  ".join(SECTIONS[i].title for i in range(len(SECTIONS)))
-    if len(full) + TAB_MARGIN > width:
+    full = " ".join(section.title for section in SECTIONS)
+    if len(full) + TAB_MARGIN + len(_dirty_sections(screen)) > width:
         title = SECTIONS[screen.section].title
         place = f"{screen.section + 1}/{len(SECTIONS)}"
         return " " + fg(CYAN, f"‹ {place} {title} ›", enabled)
     tabs = (_tab(i, screen, enabled) for i in range(len(SECTIONS)))
-    return " " + "  ".join(tabs)
+    return " " + " ".join(tabs)
 
 
 def _cell(text: str, style: tuple, enabled: bool) -> str:

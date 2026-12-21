@@ -66,6 +66,7 @@ SECTIONS = (
     Section("voice", "COMMS", "talk and listen"),
     Section("camera", "SCOPE", "periscope camera"),
     Section("relay", "BEACON", "lighthouse relay"),
+    Section("session", "WATCH", "passive mode"),
 )
 
 FIELDS = (
@@ -122,6 +123,8 @@ FIELDS = (
           "Camera device the look agent captures from."),
     Field("relay", "pin", KIND_INT, "gpio pin",
           "BCM pin of the active-low relay board."),
+    Field("session", "idle_timeout_s", KIND_INT, "idle timeout s",
+          "Seconds before idle chat goes passive. 0 disables the timer."),
 )
 
 

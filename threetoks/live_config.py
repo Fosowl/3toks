@@ -124,6 +124,7 @@ APPLIERS = (("search", _apply_search), ("code", _apply_code),
             ("research", _apply_research), ("files", _apply_files),
             ("memory", _apply_memory), ("browser", _apply_browser),
             ("camera", _apply_camera), ("relay", _apply_relay),
+            ("session", None),  # read directly from state.config at each prompt
             ("voice", _apply_voice), ("llm", _apply_llm))
 
 
@@ -147,7 +148,8 @@ def apply_config(state, new) -> list:
         if getattr(state.config, name) == getattr(new, name):
             continue
         try:
-            lines.extend(applier(state, new))
+            if applier is not None:
+                lines.extend(applier(state, new))
         except Exception as error:  # noqa: BLE001 - keep the old section
             lines.append(fg(AMBER, f"[{name}] not applied: {error}",
                             state.enabled))

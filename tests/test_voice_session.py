@@ -8,6 +8,7 @@ from unittest import mock
 from threetoks import tui
 from threetoks.agents.base import AgentSpec
 from threetoks.events import Event, schedule
+from threetoks.config import SessionConfig, ThreetoksConfig
 from threetoks.nodes import Decision
 from threetoks.trace import Tracer
 from threetoks.tui import ReplState, _cmd_voice, _next_line, _run_task
@@ -231,14 +232,24 @@ class CmdVoiceTest(unittest.TestCase):
 
 
 class VoiceInputLoopTest(unittest.TestCase):
+    def test_disabled_timer_keeps_listening_after_silence(self):
+        """A zero timeout must not interrupt a quiet microphone."""
+        listener = FakeListener([None, "what time is it"])
+        state = make_state(voice=VoiceSession(listener), policy=FakePolicy(DIRECTED_OPTION),
+                           config=ThreetoksConfig(session=SessionConfig(idle_timeout_s=0)))
+        with mock.patch("threetoks.keys.is_interactive", return_value=True), \
+                mock.patch.object(tui.time, "monotonic", side_effect=[0, 600, 601]):
+            self.assertEqual(_next_line(state, None, "> ", [].append), "what time is it")
+
     def test_silence_pauses_mic_and_due_tasks_restore_it(self):
         """Resume listening after the full batch, without losing spoken answers."""
         listener, speaker = FakeListener(), FakeSpeaker()
         spec = AgentSpec("echo", "echo", lambda task, *_: {"answer": task})
         state = make_state(voice=VoiceSession(listener, speaker), specs=[spec])
+        state.config = ThreetoksConfig(session=SessionConfig(idle_timeout_s=5))
         state.services.confirm_command = state.services.confirm_edit = None
         with mock.patch("threetoks.keys.is_interactive", return_value=True), \
-                mock.patch.object(tui, "IDLE_TIMEOUT_S", 0):
+                mock.patch.object(tui.time, "monotonic", side_effect=[0, 5]):
             _next_line(state, None, "> ", [].append)
         self.assertTrue(state.passive)
         self.assertFalse(listener.started)

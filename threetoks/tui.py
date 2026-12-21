@@ -668,19 +668,20 @@ def _debug_sink(state: ReplState, sink):
     return lambda line: sink(dim("  · voice: " + line, state.enabled))
 
 
-IDLE_TIMEOUT_S = 3 * 60
-
-
-def _keyboard_line(read_input, prompt: str) -> str:
+def _keyboard_line(state: ReplState, read_input, prompt: str) -> str:
     """Wait for the first key, then let readline own the entire draft.
 
-    Args: read_input (callable): normal line reader. prompt (str): chat prompt.
+    Args: state (ReplState): live settings. read_input (callable): line reader.
+        prompt (str): chat prompt.
     Returns: str. Raises TimeoutError on an idle terminal.
     """
     from threetoks.keys import Keyboard
+    timeout = state.config.session.idle_timeout_s
+    if not timeout:
+        return read_input(prompt)
     with Keyboard() as keyboard:
         print(prompt, end="", flush=True)
-        if not keyboard.ready(IDLE_TIMEOUT_S):
+        if not keyboard.ready(timeout):
             print()
             raise TimeoutError
     # Redraw only the editing row for readline.
@@ -701,7 +702,8 @@ def _listen_line(state: ReplState, read_input, prompt: str, sink):
     sink(dim(f"  {ZAP} listening {CHEVRON} speak now (Ctrl-C for keyboard)",
              state.enabled))
     debug_sink = _debug_sink(state, sink)
-    deadline = time.monotonic() + IDLE_TIMEOUT_S
+    timeout = state.config.session.idle_timeout_s
+    deadline = time.monotonic() + timeout
     while state.running:
         try:
             gated = state.voice.listen(state.policy, debug_sink)
@@ -719,8 +721,8 @@ def _listen_line(state: ReplState, read_input, prompt: str, sink):
             sink(dim("voice off — keyboard input", state.enabled))
             return _read_line(read_input, prompt)
         if state.voice.speech_detected:
-            deadline = time.monotonic() + IDLE_TIMEOUT_S
-        elif time.monotonic() >= deadline:
+            deadline = time.monotonic() + timeout
+        elif timeout and time.monotonic() >= deadline:
             raise TimeoutError
         if gated is None:
             continue
@@ -880,7 +882,7 @@ def repl(state: ReplState, read_input=input, sink=print) -> None:
     chat_input = read_input
     if read_input is input and is_interactive():
         read_input = terminal_reader(_COMMANDS)
-        chat_input = partial(_keyboard_line, read_input)
+        chat_input = partial(_keyboard_line, state, read_input)
     state.services.confirm_edit = make_confirm_edit(state, read_input, sink)
     state.services.confirm_command = make_confirm_command(state, read_input,
                                                           sink)

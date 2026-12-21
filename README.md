@@ -198,7 +198,7 @@ uv pip install -e ".[web,browser]"
 Type `/config` in the chat, or run `threetoks config` in a terminal.
 A control panel opens on the terminal's second screen. Your chat comes back when you leave.
 
-Ten sections, named like parts of a harbor, hold every setting:
+The settings are grouped into sections named after parts of a harbor:
 
 | Section | What it controls |
 |---|---|
@@ -212,6 +212,7 @@ Ten sections, named like parts of a harbor, hold every setting:
 | **COMMS** | Talk and listen |
 | **SCOPE** | The periscope camera |
 | **BEACON** | The lighthouse relay |
+| **WATCH** | Idle timeout for keyboard and speech |
 
 | Key | Action |
 |---|---|
@@ -333,7 +334,9 @@ While a request runs, the chat shows each model decision as one row of a tree:
 2. Check the returned ID, next local time, recurrence and prompt. Ask “List scheduled events” or “Cancel event #1” to manage them. To change one, cancel it and schedule its replacement.
 3. Type `/passive` and leave ThreeToks running on an awake computer. On the next interactive launch, ThreeToks starts in passive mode if this directory has pending tasks. Otherwise it starts normally. Press **any key** while waiting to return to keyboard input. Spoken answers stay enabled if configured.
 
-After **three minutes** with no keypress at a fresh chat prompt or no recognized speech while listening, ThreeToks enters passive mode. The timer does not interrupt a line you started, a running task or an approval prompt. After it runs all currently due tasks, ThreeToks returns to active input with a fresh timer. It resumes the microphone only if passive mode paused it. Waking it with a key always returns to the keyboard.
+Set the idle timeout in seconds under **WATCH** in `/config`, or run `threetoks config set session.idle_timeout_s 300` for five minutes. Set it to `0` to disable the idle timer without changing `/passive` or startup behavior.
+
+By default, ThreeToks enters passive mode after **three minutes** with no keypress at a fresh chat prompt or no recognized speech while listening. The timer does not interrupt a line you started, a running task or an approval prompt. After it runs all currently due tasks, ThreeToks returns to active input with a fresh timer. It resumes the microphone only if passive mode paused it. Waking it with a key always returns to the keyboard.
 
 The model interprets the request, including quoted messages and clock times. Check its proposed time and wording before entering passive mode. If the model's schedule and its separate recurrence choice disagree, nothing is saved.
 

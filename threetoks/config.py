@@ -58,6 +58,7 @@ DEFAULT_MEMORY_PATH = "threetoks_memory.json"
 DEFAULT_MEMORY_ENABLED = True
 DEFAULT_CODE_RETRIEVAL = False
 DEFAULT_SNIPPET_CACHE = "threetoks_snippets.json"
+DEFAULT_IDLE_TIMEOUT_S = 3 * 60
 
 BROWSER_MODES = ("http", "plain")
 _TRUE_WORDS = ("1", "true", "yes", "on")
@@ -68,7 +69,8 @@ _COMMENT_MARKS = ("#", ";")
 MINIMUMS = {("llm", "vote_k"): 1, ("search", "min_interval_s"): 0,
             ("research", "max_rounds"): 1, ("research", "max_steps"): 1,
             ("voice", "tts_speaker"): -1, ("voice", "post_speak_delay"): 0,
-            ("camera", "index"): 0, ("relay", "pin"): 0}
+            ("camera", "index"): 0, ("relay", "pin"): 0,
+            ("session", "idle_timeout_s"): 0}
 
 
 @dataclass(frozen=True)
@@ -175,6 +177,13 @@ class RelayConfig:
 
 
 @dataclass(frozen=True)
+class SessionConfig:
+    """Idle time before keyboard or microphone input goes passive."""
+
+    idle_timeout_s: int = DEFAULT_IDLE_TIMEOUT_S
+
+
+@dataclass(frozen=True)
 class ThreetoksConfig:
     """The whole configuration: one immutable section object per ``[section]``."""
 
@@ -188,6 +197,7 @@ class ThreetoksConfig:
     voice: VoiceConfig = VoiceConfig()
     camera: CameraConfig = CameraConfig()
     relay: RelayConfig = RelayConfig()
+    session: SessionConfig = SessionConfig()
 
 
 def _get_str(parser: configparser.ConfigParser, section: str,
@@ -329,7 +339,10 @@ def _build_config(parser: configparser.ConfigParser) -> ThreetoksConfig:
             index=_get_int(parser, "camera", "index",
                            DEFAULT_CAMERA_INDEX)),
         relay=RelayConfig(
-            pin=_get_int(parser, "relay", "pin", DEFAULT_RELAY_PIN)))
+            pin=_get_int(parser, "relay", "pin", DEFAULT_RELAY_PIN)),
+        session=SessionConfig(
+            idle_timeout_s=_get_int(parser, "session", "idle_timeout_s",
+                                    DEFAULT_IDLE_TIMEOUT_S)))
 
 
 def user_config_dir(platform: str = None) -> str:
@@ -484,6 +497,10 @@ index = {camera_index}
 # Optional GPIO light relay, Raspberry Pi only (extra: '3toks[relay]').
 # BCM pin number driving the (active-low) relay board.
 pin = {relay_pin}
+
+[session]
+# Seconds of keyboard or speech inactivity before passive mode. 0 disables it.
+idle_timeout_s = {idle_timeout_s}
 """
 
 
@@ -510,7 +527,8 @@ def render_ini(config: ThreetoksConfig) -> str:
         tts_model_path=config.voice.tts_model_path,
         tts_speaker=config.voice.tts_speaker,
         post_speak_delay=config.voice.post_speak_delay,
-        camera_index=config.camera.index, relay_pin=config.relay.pin)
+        camera_index=config.camera.index, relay_pin=config.relay.pin,
+        idle_timeout_s=config.session.idle_timeout_s)
 
 
 def save_config(config: ThreetoksConfig, path: str = None) -> str:

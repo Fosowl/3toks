@@ -4,6 +4,7 @@ import unittest
 
 from threetoks.config import ThreetoksConfig
 from threetoks.config_ui import Session
+from threetoks.fields import SECTIONS
 from threetoks.probes import Probes
 from threetoks.screen_state import (ACTION_PROBE, ACTION_QUIT, ACTION_SAVE,
                                     Screen, current_field, handle_key,
@@ -28,7 +29,7 @@ class BrowseTest(unittest.TestCase):
         press(screen, "tab")
         self.assertEqual((screen.section, screen.row), (1, 0))
         press(screen, "btab", "btab")
-        self.assertEqual(screen.section, 9)
+        self.assertEqual(screen.section, len(SECTIONS) - 1)
 
     def test_digit_jumps_to_a_section(self):
         screen = make_screen()
@@ -186,7 +187,7 @@ class RenderTest(unittest.TestCase):
     def test_height_never_changes_between_sections(self):
         screen = make_screen()
         heights = set()
-        for key in ["tab"] * 10:
+        for key in ["tab"] * len(SECTIONS):
             press(screen, key)
             heights.add(len(render(screen, False, 70)))
         self.assertEqual(len(heights), 1)
@@ -206,7 +207,7 @@ class RenderTest(unittest.TestCase):
         screen = make_screen()
         press(screen, "tab")
         text = "\n".join(render(screen, False, 40))
-        self.assertIn("2/10 NETS", text)
+        self.assertIn(f"2/{len(SECTIONS)} NETS", text)
 
 
 class ConfigCommandGuardTest(unittest.TestCase):

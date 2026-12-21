@@ -275,21 +275,18 @@ def run_wizard(base: ThreetoksConfig = None, ask=input, sink=print,
     ``base`` supplies the shown defaults (built-ins when ``None``); Enter
     keeps a default and invalid answers re-ask. ``open_url`` launches the
     voice-model pages (injected in tests). Everything the wizard does not
-    ask about — provider/api_base/vote_k, pacing, step cap, and the whole
-    code/camera/relay sections — carries over from ``base`` untouched, so
-    re-running ``/setup`` never wipes hand-edits.
+    ask about carries over from ``base`` untouched.
     """
     base = base or ThreetoksConfig()
     sink("ThreeToks setup — Enter keeps the [default].")
-    return ThreetoksConfig(
+    return replace(base,
         llm=_ask_llm(base, ask),
         browser=_ask_browser(base, ask),
         search=_ask_search(base, ask),
         research=_ask_research(base, ask),
         files=_ask_files(base, ask),
         memory=_ask_memory(base, ask),
-        voice=_ask_voice(base, ask, sink, open_url),
-        code=base.code, camera=base.camera, relay=base.relay)
+        voice=_ask_voice(base, ask, sink, open_url))
 
 
 def run_onboarding(ask=input, sink=print,
@@ -312,7 +309,10 @@ def run_onboarding(ask=input, sink=print,
 if __name__ == "__main__":
     opened = []
     record = opened.append  # fake open_url: records, never opens a browser
-    quiet = lambda line: None
+
+    def quiet(line: str) -> None:
+        """Discard the wizard output during the offline smoke check."""
+
     answers = iter(["", "", "plain", "y", "", "5", "", "n", "n"])
     wizard = run_wizard(ask=lambda prompt: next(answers), sink=quiet,
                         open_url=record)
