@@ -45,9 +45,10 @@ class Relay:
 
     def _level(self, on: bool):
         """GPIO level for a lamp state under active-low wiring."""
+        state = not on # assume reversed logic for relay
         if ACTIVE_LOW:
-            return self._gpio.LOW if on else self._gpio.HIGH
-        return self._gpio.HIGH if on else self._gpio.LOW
+            return self._gpio.LOW if state else self._gpio.HIGH
+        return self._gpio.HIGH if state else self._gpio.LOW
 
     def set_light(self, on: bool) -> str:
         """Drive the lamp to ``on``; return the new spoken state."""
