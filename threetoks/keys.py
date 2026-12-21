@@ -68,7 +68,7 @@ class Keyboard:
             import termios
             import tty
             self._saved = termios.tcgetattr(self._fd)
-            tty.setcbreak(self._fd)
+            tty.setcbreak(self._fd, termios.TCSANOW)  # preserve queued input
         return self
 
     def __exit__(self, *_exc) -> None:

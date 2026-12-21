@@ -1,8 +1,13 @@
 """Offline tests for the voice session and its TUI wiring."""
+import tempfile
 import unittest
+from datetime import datetime
 from types import SimpleNamespace
 from unittest import mock
 
+from threetoks import tui
+from threetoks.agents.base import AgentSpec
+from threetoks.events import Event, schedule
 from threetoks.nodes import Decision
 from threetoks.trace import Tracer
 from threetoks.tui import ReplState, _cmd_voice, _next_line, _run_task
@@ -226,6 +231,30 @@ class CmdVoiceTest(unittest.TestCase):
 
 
 class VoiceInputLoopTest(unittest.TestCase):
+    def test_silence_pauses_mic_and_due_tasks_restore_it(self):
+        """Resume listening after the full batch, without losing spoken answers."""
+        listener, speaker = FakeListener(), FakeSpeaker()
+        spec = AgentSpec("echo", "echo", lambda task, *_: {"answer": task})
+        state = make_state(voice=VoiceSession(listener, speaker), specs=[spec])
+        state.services.confirm_command = state.services.confirm_edit = None
+        with mock.patch("threetoks.keys.is_interactive", return_value=True), \
+                mock.patch.object(tui, "IDLE_TIMEOUT_S", 0):
+            _next_line(state, None, "> ", [].append)
+        self.assertTrue(state.passive)
+        self.assertFalse(listener.started)
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch("threetoks.events.user_config_dir", return_value=folder), \
+                mock.patch("threetoks.keys.Keyboard") as keyboard:
+            with schedule() as queue:
+                for task in ("first", "second"):
+                    queue.add(Event(datetime(2000, 1, 1), "once", task))
+            keyboard.return_value.__enter__.return_value.ready.side_effect = [False, False]
+            shown = []
+            tui._passive(state, shown.append)
+        self.assertEqual(speaker.spoken, ["first", "second"], shown)
+        self.assertFalse(state.passive)
+        self.assertTrue(listener.started, shown)
+
     def test_next_line_uses_keyboard_without_voice(self):
         state = make_state()
         line = _next_line(state, lambda prompt: "typed", "> ", lambda _: None)

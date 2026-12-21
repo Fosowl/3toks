@@ -44,6 +44,7 @@ class ReplState:
     config: ThreetoksConfig = field(default_factory=ThreetoksConfig)
     config_stamp: tuple | None = None  # see config.config_stamp
     passive: bool = False  # wait for scheduled prompts instead of input
+    resume_mic: bool = False  # only if passive mode paused it
 
 
 def unknown_family_notice(model: str) -> str | None:

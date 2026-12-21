@@ -36,6 +36,7 @@ class VoiceSession:
         self._paused_listener = None
         self.speaker = speaker
         self.debug = debug
+        self.speech_detected = False
         self._spoken: deque = deque(maxlen=SPOKEN_HISTORY)
         if listener is not None and speaker is not None:
             speaker.on_start = listener.mute
@@ -83,6 +84,7 @@ class VoiceSession:
         because it fires twice a second.
         """
         raw = self.listener.listen(timeout_s=LISTEN_TICK_S)
+        self.speech_detected = bool(raw)
         if raw is None:
             return None
         _emit(debug_sink, f"heard raw: '{raw}'")

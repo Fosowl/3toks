@@ -423,7 +423,8 @@ def _cmd_passive(state: ReplState, arg: str) -> str:
     from threetoks.keys import is_interactive
     if not is_interactive():
         return "Passive mode needs an interactive terminal."
-    if state.voice is not None and state.voice.hears:
+    state.resume_mic = state.voice is not None and state.voice.hears
+    if state.resume_mic:
         state.voice.pause_input()
     state.passive = True
     return dim("Passive mode · Press any key to return to chat", state.enabled)
@@ -667,6 +668,26 @@ def _debug_sink(state: ReplState, sink):
     return lambda line: sink(dim("  · voice: " + line, state.enabled))
 
 
+IDLE_TIMEOUT_S = 3 * 60
+
+
+def _keyboard_line(read_input, prompt: str) -> str:
+    """Wait for the first key, then let readline own the entire draft.
+
+    Args: read_input (callable): normal line reader. prompt (str): chat prompt.
+    Returns: str. Raises TimeoutError on an idle terminal.
+    """
+    from threetoks.keys import Keyboard
+    with Keyboard() as keyboard:
+        print(prompt, end="", flush=True)
+        if not keyboard.ready(IDLE_TIMEOUT_S):
+            print()
+            raise TimeoutError
+    # Redraw only the editing row for readline.
+    print("\r", end="", flush=True)
+    return read_input(prompt.rsplit("\n", 1)[-1])
+
+
 def _listen_line(state: ReplState, read_input, prompt: str, sink):
     """Block on the microphone until a pertinent transcript arrives.
 
@@ -680,6 +701,7 @@ def _listen_line(state: ReplState, read_input, prompt: str, sink):
     sink(dim(f"  {ZAP} listening {CHEVRON} speak now (Ctrl-C for keyboard)",
              state.enabled))
     debug_sink = _debug_sink(state, sink)
+    deadline = time.monotonic() + IDLE_TIMEOUT_S
     while state.running:
         try:
             gated = state.voice.listen(state.policy, debug_sink)
@@ -696,6 +718,10 @@ def _listen_line(state: ReplState, read_input, prompt: str, sink):
             stop_voice(state)
             sink(dim("voice off — keyboard input", state.enabled))
             return _read_line(read_input, prompt)
+        if state.voice.speech_detected:
+            deadline = time.monotonic() + IDLE_TIMEOUT_S
+        elif time.monotonic() >= deadline:
+            raise TimeoutError
         if gated is None:
             continue
         kind, text = gated
@@ -709,9 +735,15 @@ def _listen_line(state: ReplState, read_input, prompt: str, sink):
 
 def _next_line(state: ReplState, read_input, prompt: str, sink):
     """One user input line: keyboard, or the microphone in voice mode."""
-    if state.voice is None or not state.voice.hears:
-        return _read_line(read_input, prompt)
-    return _listen_line(state, read_input, prompt, sink)
+    from threetoks.keys import is_interactive
+    try:
+        if state.voice is None or not state.voice.hears:
+            return _read_line(read_input, prompt)
+        return _listen_line(state, read_input, prompt, sink)
+    except TimeoutError:
+        if is_interactive():
+            sink(_cmd_passive(state, ""))
+        return ""
 
 
 def _dispatch(state: ReplState, line: str, sink) -> None:
@@ -766,25 +798,29 @@ def render_error(error: Exception, enabled: bool = True) -> str:
 SCHEDULE_REFRESH_S = 5.0  # observe clock changes and other sessions
 
 
-def _wait_for_events(state: ReplState, sink) -> None:
+def _wait_for_events(state: ReplState, sink) -> bool:
     """Wait for a key or the next local deadline, without model calls.
 
     Args: state (ReplState): live session. sink (callable): terminal writer.
-    Returns: None when the keyboard requests chat.
+    Returns: True after running due tasks, False on a keyboard wake.
     """
     from threetoks.events import schedule
     from threetoks.keys import Keyboard
+    ran = False
     with schedule() as queue, Keyboard() as keyboard:
-        while state.passive:
+        while True:
             delay = queue.delay(datetime.now())
+            if ran and delay > 0:
+                return True
             if keyboard.ready(min(delay, SCHEDULE_REFRESH_S)):
                 keyboard.read()
-                return
+                return False
             if delay <= SCHEDULE_REFRESH_S:
                 event = queue.claim(datetime.now())
                 if event is not None:
                     sink(f"Scheduled task {event}")
                     _submit(state, event.prompt, sink)
+                    ran = True
 
 
 def _passive(state: ReplState, sink) -> None:
@@ -797,7 +833,9 @@ def _passive(state: ReplState, sink) -> None:
     edit, command = services.confirm_edit, services.confirm_command
     services.confirm_edit = services.confirm_command = None
     try:
-        _wait_for_events(state, sink)
+        ran = _wait_for_events(state, sink)
+        if ran and state.resume_mic and state.voice is not None:
+            state.voice.resume_input()
     except KeyboardInterrupt:
         pass
     except Exception as error:
@@ -805,6 +843,7 @@ def _passive(state: ReplState, sink) -> None:
     finally:
         services.confirm_edit, services.confirm_command = edit, command
         state.passive = False
+        state.resume_mic = False
 
 
 def _submit(state: ReplState, line: str, sink) -> None:
@@ -835,6 +874,13 @@ def repl(state: ReplState, read_input=input, sink=print) -> None:
     Returns:
         None.
     """
+    from functools import partial
+    from threetoks.keys import is_interactive
+    from threetoks.line_input import terminal_reader
+    chat_input = read_input
+    if read_input is input and is_interactive():
+        read_input = terminal_reader(_COMMANDS)
+        chat_input = partial(_keyboard_line, read_input)
     state.services.confirm_edit = make_confirm_edit(state, read_input, sink)
     state.services.confirm_command = make_confirm_command(state, read_input,
                                                           sink)
@@ -843,7 +889,7 @@ def repl(state: ReplState, read_input=input, sink=print) -> None:
         if state.passive:
             _passive(state, sink)
             continue
-        line = _next_line(state, read_input, prompt, sink)
+        line = _next_line(state, chat_input, prompt, sink)
         if line is None:
             sink("\n" + gradient(SIGN_OFF, state.enabled))
             return
@@ -871,7 +917,6 @@ def main(model: str | None = None) -> None:
     """Onboard on a configless first run, print the banner, run the REPL."""
     from threetoks.config import find_config_path
     from threetoks.config_ui import first_start
-    from threetoks.line_input import terminal_reader
     if find_config_path() is None and not first_start():
         return
     try:
@@ -884,7 +929,7 @@ def main(model: str | None = None) -> None:
         print(handle_command(state, "/voice on"))
     try:
         _startup_mode(state)
-        repl(state, read_input=terminal_reader(_COMMANDS))
+        repl(state)
     finally:
         stop_voice(state)
         close_fetcher(state)

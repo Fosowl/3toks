@@ -333,6 +333,8 @@ While a request runs, the chat shows each model decision as one row of a tree:
 2. Check the returned ID, next local time, recurrence and prompt. Ask “List scheduled events” or “Cancel event #1” to manage them. To change one, cancel it and schedule its replacement.
 3. Type `/passive` and leave ThreeToks running on an awake computer. On the next interactive launch, ThreeToks starts in passive mode if this directory has pending tasks. Otherwise it starts normally. Press **any key** while waiting to return to keyboard input. Spoken answers stay enabled if configured.
 
+After **three minutes** with no keypress at a fresh chat prompt or no recognized speech while listening, ThreeToks enters passive mode. The timer does not interrupt a line you started, a running task or an approval prompt. After it runs all currently due tasks, ThreeToks returns to active input with a fresh timer. It resumes the microphone only if passive mode paused it. Waking it with a key always returns to the keyboard.
+
 The model interprets the request, including quoted messages and clock times. Check its proposed time and wording before entering passive mode. If the model's schedule and its separate recurrence choice disagree, nothing is saved.
 
 Tasks run **only in passive mode**, one at a time. The wait makes no model calls. Each due prompt goes through the normal router, memory and answer display, including speech if enabled. A task cannot schedule another task, issue a chat command or approve a code edit or shell command. Other agent capabilities still apply: only schedule work you trust. The morning example needs the relay for the light and web search for weather.
